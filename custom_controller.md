@@ -3,8 +3,8 @@
 Create a package for your custom controller.
 Define a header file that outlines the controller’s interface and functionality.
 Implement the controller logic in a .cpp source file.
-Configure the CMakeLists.txt and package.xml files to ensure proper compilation.
 Register your controller as a plugin so it can be used within the ros2_control framework.
+Configure the CMakeLists.txt and package.xml files to ensure proper compilation.
 
 ```
 # Create custom controller package (rrbot_controller is custom controller name)
@@ -95,7 +95,7 @@ protected:
 ```
 touch ~/ros2_ws/src/rrbot_controller/src/rrbot_controller.cpp
 
-and it's content
+and it's content and implement all the interface on_init(), ....
 
 #include "rrbot_controller/rrbot_controller.hpp"
 
@@ -103,6 +103,10 @@ and it's content
 #include <memory>
 #include <string>
 #include <vector>
+
+#include "pluginlib/class_list_macros.hpp"
+
+PLUGINLIB_EXPORT_CLASS(rrbot_controller::RRBotController, controller_interface::ControllerInterface)
 
 namespace rrbot_controller
 {
@@ -113,5 +117,24 @@ RRBotController::RRBotController() : controller_interface::ControllerInterface()
 }  // namespace rrbot_controller
 
 ```
+
+# Register your controller as a plugin so it can be used within the ros2_control framework.
+
+```
+touch ~/ros2_ws/src/rrbot_controller/rrbot_controller.xml
+and it's content
+
+<library path="rrbot_controller">
+  <class name="rrbot_controller/RRBotController"
+         type="rrbot_controller::RRBotController" base_class_type="controller_interface::ControllerInterface">
+  <description>
+    RRBotController ros2_control controller.
+  </description>
+  </class>
+</library>
+
+```
+
+
 
 
