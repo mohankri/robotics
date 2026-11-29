@@ -5,7 +5,8 @@ Define a header file that outlines the controller’s interface and functionalit
 Implement the controller logic in a .cpp source file.
 Register your controller as a plugin so it can be used within the ros2_control framework.
 Configure the CMakeLists.txt and package.xml files to ensure proper compilation.
-
+Create Custom Config for Controller Manager and Controllers.
+Launch file
 ```
 # Create custom controller package (rrbot_controller is custom controller name)
 ```
@@ -264,6 +265,138 @@ ament_package()
 
 ```
 cd ~/ros2_ws && colcon build --packages-select rrbot_controller
+```
+
+# Create Custom Config for Controller Manager and Controllers.
+
+```
+mkdir ~/ros2_ws/src/rrbot_controller/config
+touch ~/ros2_ws/src/rrbot_controller/config/rrbot_controllers_custom.yaml
+
+and it's content
+
+# Controller manager configuration
+controller_manager:
+  ros__parameters:
+    update_rate: 50  # Hz
+
+    # Define a name for controllers that we plan to use
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    rrbot_controller:
+      type: rrbot_controller/RRBotController
+
+# Properties of the custom controler and definition of joints to use
+rrbot_controller:
+  ros__parameters:
+    joints:
+      - joint1
+      - joint2
+    interface_name: position
+```
+
+# Launch file
+
+```
+touch ~/ros2_ws/src/my_robot_bringup/launch/rrbot_with_rrbot_controller.launch.py
+
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch_ros.actions import Node
+from launch.actions import ExecuteProcess, IncludeLaunchDescription, RegisterEventHandler, TimerAction, LogInfo
+from launch.event_handlers import OnProcessExit, OnExecutionComplete
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+import xacro
+
+
+def generate_launch_description():
+
+    rrbot_description_path = os.path.join(
+        get_package_share_directory('rrbot_unit2'))
+
+    xacro_file = os.path.join(rrbot_description_path,
+                              'urdf',
+                              'rrbot.xacro')
+
+    doc = xacro.parse(open(xacro_file))
+    xacro.process_doc(doc)
+    robot_description_config = doc.toxml()
+    robot_description = {'robot_description': robot_description_config}
+
+    node_robot_state_publisher = Node(
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        output='screen',
+        parameters=[robot_description]
+    )
+
+    gz_spawn_entity = Node(
+        package="ros_gz_sim",
+        executable="create",
+        name="my_robot_spawn",
+        arguments=[
+            "-name", "rrobot",
+            "-allow_renaming", "true",
+            "-topic", "robot_description",
+            "-x", "0.0",
+            "-y", "0.0",
+            "-z", "0.0",
+            "-Y", "0.0",
+        ],
+        output="screen",
+    )
+
+    joint_state_broadcaster_spawner = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=["joint_state_broadcaster",
+                   "--controller-manager", "/controller_manager"],
+    )
+
+    robot_controller_spawner = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=["rrbot_controller", "-c", "/controller_manager"],
+    )
+
+
+    return LaunchDescription([
+        RegisterEventHandler(
+            OnExecutionComplete(
+                target_action=gz_spawn_entity,
+                on_completion=[
+                    LogInfo(
+                        msg='Spawn finished, waiting 10 seconds to start controllers.'),
+                    TimerAction(
+                        period=10.0,
+                        actions=[joint_state_broadcaster_spawner],
+                    )
+                ]
+            )
+        ),
+        RegisterEventHandler(
+            event_handler=OnProcessExit(
+                target_action=joint_state_broadcaster_spawner,
+                on_exit=[robot_controller_spawner],
+            )
+        ),
+        gz_spawn_entity,
+        node_robot_state_publisher,
+    ])
+```
+
+# Update gazebo 
+```
+<!-- Gazebo's ros2_control plugin -->
+  <gazebo>
+    <plugin filename="gz_ros2_control-system"
+            name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find rrbot_controller)/config/rrbot_controllers_custom.yaml</parameters>
+    </plugin>
+  </gazebo>
 ```
 
 
